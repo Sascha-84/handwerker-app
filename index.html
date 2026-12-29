@@ -1,0 +1,54 @@
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Handwerker Angebots-App</title>
+<style>body{font-family:system-ui,Arial,sans-serif;margin:0;background:#f4f6f8;color:#17202a}header{background:#123a5f;color:#fff;padding:22px 16px}h1{margin:0;font-size:28px}main{max-width:760px;margin:auto;padding:16px}.card{background:#fff;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 2px 10px #0001}button{width:100%;padding:16px;border:0;border-radius:12px;background:#f59e0b;font-size:18px;font-weight:700;margin:8px 0}button.blue{background:#1666b3;color:#fff}input,select,textarea{width:100%;box-sizing:border-box;padding:14px;margin:6px 0 12px;border:1px solid #bbb;border-radius:10px;font-size:17px}.small{font-size:14px;color:#555}.ok{background:#e6f4ea;padding:12px;border-radius:10px}.req{border-top:1px solid #ddd;padding:10px 0}</style></head>
+<body><header><h1>🔨 Handwerker Angebots-App</h1><p>Kundenanfragen mit Fotos. Firma antwortet mit Termin und Preis.</p></header>
+<main>
+<p class="ok"><b>Version 29.12. mit Server:</b> Anfragen gehen jetzt echt an die Firma.</p>
+<div class="card"><h2>Ich bin Kunde</h2>
+<label>Gewerk</label><select id="trade"><option>Sanitär & Heizung</option><option>Elektrik</option><option>Maler</option><option>Dach</option><option>Fliesen</option><option>Sonstiges</option></select>
+<label>Firma wählen</label><select id="firmSel"></select>
+<label>Dein Name</label><input id="custName" placeholder="Name">
+<label>Telefon</label><input id="custTel" placeholder="Telefon">
+<label>Problem beschreiben</label><textarea id="problem" rows="4" placeholder="Was ist kaputt?"></textarea>
+<button onclick="sendReq()">Anfrage senden</button><p id="sent"></p></div>
+<div class="card"><h2>Status meiner Anfrage</h2>
+<label>Zugangscode</label><input id="code" placeholder="Code von der Anfrage">
+<button class="blue" onclick="checkStatus()">Status ansehen</button><p id="statusOut"></p></div>
+<div class="card"><h2>Firma registrieren</h2>
+<label>Firmenname</label><input id="firmName">
+<label>Gewerk</label><select id="firmTrade"><option>Sanitär & Heizung</option><option>Elektrik</option><option>Maler</option><option>Dach</option><option>Fliesen</option><option>Sonstiges</option></select>
+<label>Ort</label><input id="firmOrt"><label>Telefon</label><input id="firmTel"><label>E-Mail</label><input id="firmMail">
+<label>Eigene PIN (4 Zahlen)</label><input id="firmPin" inputmode="numeric" maxlength="4">
+<button onclick="regFirm()">Firma registrieren</button><p id="regOut"></p>
+<p class="small">Preise: Pilot erste Firma 149 € + 19 €/Monat, danach 199 € + 19 €/Monat oder 349 € einmalig.</p></div>
+<div class="card"><h2>Firmen-Inbox</h2>
+<label>Firma</label><select id="inboxFirm"></select>
+<label>PIN</label><input id="inboxPin" inputmode="numeric" maxlength="4">
+<button class="blue" onclick="loadInbox()">Anfragen laden</button><div id="inbox"></div></div>
+<div class="card"><h2>Impressum & Datenschutz</h2><p class="small">Anbieter: Sascha Michael Dirks, 26736 Krummhörn, sascha-dirks@web.de<br>Anfragen werden auf einem Server in Europa gespeichert und nur an die gewählte Firma weitergegeben.</p></div>
+</main>
+<script>
+const API='https://usmjsookmpwizabfzewy.supabase.co/rest/v1/';
+const KEY='sb_publishable_Wr3JWG19DVYRFRw8nF_HBw_XnCbw5Hh';
+const H={'apikey':KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+let firms=[];
+async function loadFirms(){let r=await fetch(API+'firmen?select=*&order=created_at.desc',{headers:H});firms=await r.json();
+ let opts=firms.length?firms.map(f=>`<option value="${f.id}">${f.name} (${f.gewerk||''}, ${f.ort||''})</option>`).join(''):'<option value="">Noch keine Firma registriert</option>';
+ firmSel.innerHTML=opts;inboxFirm.innerHTML=opts;}
+async function sendReq(){if(!firmSel.value){sent.textContent='Bitte erst eine Firma wählen.';return;}
+ let code=Math.random().toString(36).slice(2,8).toUpperCase();
+ let body={firma_id:firmSel.value,kunde_name:custName.value,kunde_telefon:custTel.value,problem:trade.value+': '+problem.value,status:'neu',zugangscode:code};
+ let r=await fetch(API+'anfragen',{method:'POST',headers:H,body:JSON.stringify(body)});
+ sent.textContent=r.ok?('✅ Anfrage gesendet! Dein Zugangscode: '+code+' – gut aufheben.'):'Fehler beim Senden, bitte nochmal versuchen.';}
+async function checkStatus(){let r=await fetch(API+'anfragen?zugangscode=eq.'+encodeURIComponent(code.value.trim().toUpperCase())+'&select=*',{headers:H});let d=await r.json();
+ statusOut.textContent=d.length?('Status: '+d[0].status+(d[0].termin?' | Termin: '+d[0].termin:'')+(d[0].preis?' | Preis: '+d[0].preis:'')):'Code nicht gefunden.';}
+async function regFirm(){let body={name:firmName.value,gewerk:firmTrade.value,ort:firmOrt.value,telefon:firmTel.value,email:firmMail.value,pin_hash:firmPin.value};
+ let r=await fetch(API+'firmen',{method:'POST',headers:H,body:JSON.stringify(body)});
+ regOut.textContent=r.ok?'✅ Firma registriert! Kunden können dich jetzt wählen.':'Fehler, bitte nochmal versuchen.';loadFirms();}
+async function loadInbox(){let f=firms.find(x=>x.id==inboxFirm.value);if(!f||f.pin_hash!==inboxPin.value){inbox.innerHTML='PIN falsch.';return;}
+ let r=await fetch(API+'anfragen?firma_id=eq.'+f.id+'&order=created_at.desc&select=*',{headers:H});let d=await r.json();
+ inbox.innerHTML=d.length?d.map(a=>`<div class="req"><b>${a.kunde_name||'Kunde'}</b> (${a.kunde_telefon||''})<br>${a.problem||''}<br>Status: ${a.status}<br><input id="t${a.id}" placeholder="Termin, z. B. morgen 10 Uhr"><input id="p${a.id}" placeholder="Preis, z. B. 80 €"><button onclick="answer('${a.id}')">Antwort senden</button></div>`).join(''):'Keine Anfragen.';}
+async function answer(id){let body={status:'beantwortet',termin:document.getElementById('t'+id).value,preis:document.getElementById('p'+id).value};
+ await fetch(API+'anfragen?id=eq.'+id,{method:'PATCH',headers:H,body:JSON.stringify(body)});alert('Antwort gesendet');loadInbox();}
+loadFirms();
+</script></body></html>
